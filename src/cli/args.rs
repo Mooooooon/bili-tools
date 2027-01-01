@@ -705,6 +705,47 @@ pub enum VideoCommentCommands {
 
 #[derive(Subcommand, Debug)]
 pub enum VideoStudioCommands {
+    /// 列出可投稿的合集及分组 ID
+    Seasons,
+
+    /// 把已有稿件加入指定合集，已加入其他合集时拒绝移动
+    Join {
+        video: String,
+        /// 合集全名或 ID
+        #[arg(long)]
+        season: String,
+        /// 分组全名或 ID（只有一个分组时可省略）
+        #[arg(long)]
+        section: Option<String>,
+        /// 只查询，不提交
+        #[arg(long)]
+        dry_run: bool,
+    },
+
+    /// 从时间点文本或简介生成指定分 P 的进度条章节（发布后可提交）
+    Chapters {
+        video: String,
+        /// UTF-8 文本，每行 MM:SS 标题 或 HH:MM:SS 标题
+        #[arg(
+            long,
+            required_unless_present = "from_desc",
+            conflicts_with = "from_desc"
+        )]
+        file: Option<PathBuf>,
+        /// 从稿件简介中提取行首时间点
+        #[arg(long)]
+        from_desc: bool,
+        /// 分 P 序号，从 1 开始
+        #[arg(long, short = 'p', default_value_t = 1, value_parser=clap::value_parser!(u32).range(1..))]
+        part: u32,
+        /// 仅校验并预览，可用于审核中的稿件
+        #[arg(long)]
+        dry_run: bool,
+        /// 允许替换此分 P 已有的章节
+        #[arg(long)]
+        replace: bool,
+    },
+
     /// 查看创作中心后台稿件列表（含审核中、转码中、退回及已发布稿件，对标 biliup list）
     #[command(visible_alias = "ls")]
     List {
@@ -1089,6 +1130,18 @@ pub enum VideoCommands {
 
 #[derive(clap::Args, Debug)]
 pub struct VideoUploadArgs {
+    /// 创作声明选择「含AI生成内容」
+    #[arg(long)]
+    pub ai_generated: bool,
+
+    /// 投稿成功后加入指定合集（全名或 ID）
+    #[arg(long)]
+    pub season: Option<String>,
+
+    /// 合集分组全名或 ID（多分组时必填）
+    #[arg(long, requires = "season")]
+    pub section: Option<String>,
+
     /// 待上传的本地视频文件路径（传入多个文件自动合成为多P稿件）
     #[arg(value_name = "FILE", num_args = 1.., required = true)]
     pub files: Vec<PathBuf>,
@@ -1160,6 +1213,10 @@ pub struct VideoUploadArgs {
 
 #[derive(clap::Args, Debug)]
 pub struct VideoEditArgs {
+    /// 创作声明选择「含AI生成内容」
+    #[arg(long)]
+    pub ai_generated: bool,
+
     /// 目标已投递稿件的 BV号、AV号或视频 URL
     #[arg(value_name = "VIDEO")]
     pub video: String,

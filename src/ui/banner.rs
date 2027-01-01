@@ -63,16 +63,20 @@ pub fn render_banner(cols: usize, enable_color: bool) -> String {
                     format!("{tv_rendered}   {tagline}")
                 }
                 6 => {
+                    let modules = if cols >= 74 + version.len() {
+                        "Live · Video · Search · Fav · History · Rust"
+                    } else {
+                        "Live · Video · Search · Fav · History"
+                    };
                     let meta = if enable_color {
                         format!(
-                            "{} {} {} {}",
+                            "{} {} {}",
                             format!("bit v{version}").with(BILI_PINK).bold(),
                             "·".dark_grey(),
-                            "Live · Video · Search · Fav · History".dark_grey(),
-                            "· Rust".dark_grey()
+                            modules.dark_grey()
                         )
                     } else {
-                        format!("bit v{version} · Live · Video · Search · Fav · History · Rust")
+                        format!("bit v{version} · {modules}")
                     };
                     format!("{tv_rendered}   {meta}")
                 }

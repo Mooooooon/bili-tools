@@ -6,6 +6,31 @@
 
 B站终端多功能工具箱，提供开播下播、账号管理、视频检索、个人数据（收藏夹/历史/稍后再看）等丰富命令行功能。
 
+## 本分支的创作中心扩展
+
+从本仓库源码构建可使用下列命令。下方上游安装脚本和包管理器仍指向原版，重新运行会覆盖本分支。已有 Rust 环境可在仓库根目录执行 `cargo build --release --locked`，二进制在 `target/release/`。
+
+```sh
+# 查询普通合集、分组及 ID
+bit video studio seasons
+
+# 新投稿，在原参数上增加声明和目标合集
+bit video upload demo.mp4 --tid 17 --tag 游戏 --ai-generated --season "示例合集" --section "正片"
+
+# 已投稿的视频可单独补声明或加入合集
+bit video edit <BV号> --ai-generated
+bit video studio join <BV号> --season "示例合集" --section "正片" --dry-run
+
+# 进度条章节，从简介或 UTF-8 文本二选一
+bit video studio chapters <BV号> --part 1 --from-desc --dry-run
+bit video studio chapters <BV号> --part 1 --file chapters.txt --dry-run
+```
+
+- `--ai-generated` 选择「含AI生成内容」。编辑稿件可能触发复审。只补声明且已标注时跳过。其他元数据编辑、追加和替换分 P 会沿用后台返回的声明 ID。
+- `--season` 和 `--section` 可用完整名称或 ID，必须唯一匹配。单分组可省略 `--section`。投稿前先解析分组，投稿成功后另行加入合集。第二步失败时保留已投稿件，使用 `studio join` 重试，避免重复上传。仅支持普通合集，不移动已加入其他合集的稿件。
+- 章节文本每行使用 `00:00 开场` 或 `01:02:03 下一幕`，从零开始，时间递增，标题最多 16 个 UTF-16 单元。简介模式忽略无行首时间点的说明行。默认 P1，末章到该分 P 结尾。按后台规则校验章节数量和时长。
+- `--dry-run` 只读查询创作中心，需要登录。去掉该参数才会请求提交，章节提交要求稿件已发布。相同章节跳过，替换不同章节还需 `--replace`。非交互写入需显式 `--yes`。上传、编辑不支持 `--dry-run`。
+
 ## 安装
 
 ### 一键脚本安装 (推荐)

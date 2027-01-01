@@ -1,6 +1,7 @@
 pub mod args;
 pub mod auth;
 pub mod completions;
+mod creator;
 pub mod fav;
 pub mod feed;
 pub mod history;

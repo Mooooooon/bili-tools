@@ -1,6 +1,7 @@
 pub mod area;
 pub mod client;
 pub mod comment;
+pub mod creator;
 pub mod danmaku;
 pub mod fav;
 pub mod history;

@@ -1,3 +1,4 @@
+use crate::api::creator;
 use crate::cli::args::{
     DanmakuFormat, DownloadDanmakuFormat, SubtitleFormat, VideoCommands, VideoCommentCommands,
     VideoStudioCommands,
@@ -2455,6 +2456,9 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
 
         VideoCommands::Upload(args) => {
             let crate::cli::args::VideoUploadArgs {
+                ai_generated,
+                season,
+                section,
                 files,
                 title,
                 tid,
@@ -2533,6 +2537,10 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
 
             let cookies = crate::auth::ensure_csrf()?;
 
+            let destination = season
+                .as_deref()
+                .map(|s| creator::resolve_section(&cookies, s, section.as_deref()))
+                .transpose()?;
             let resolved_topic = match topic {
                 Some(ref q) if !q.trim().is_empty() => {
                     user_info!("正在解析活动/话题「{}」...", q.trim());
@@ -2577,6 +2585,12 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
                     .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
                     .unwrap_or_else(|| ts.to_string());
                 prompt.push_str(&format!("，定时发布：{when}"));
+            }
+            if ai_generated {
+                prompt.push_str("，声明含AI生成内容");
+            }
+            if let Some(dest) = &destination {
+                prompt.push_str(&format!("，加入 {dest}"));
             }
             prompt.push_str("。确认上传并提交？");
             if !crate::cli::output::confirm_action(&prompt)? {
@@ -2628,6 +2642,7 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
             }
 
             let submit_params = crate::api::upload::ArchiveSubmitParams {
+                ai_generated,
                 videos: uploaded_parts.clone(),
                 title: effective_title.clone(),
                 tid,
@@ -2646,6 +2661,14 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
             let res = crate::api::upload::submit_archive(&cookies, &submit_params)?;
             let bvid = res["bvid"].as_str().unwrap_or("").to_string();
             let aid = res["aid"].as_i64().unwrap_or(0);
+            if let Some(dest) = &destination {
+                let cid = uploaded_parts[0].cid;
+                creator::add_episode(&cookies, dest, aid, cid, &effective_title)
+                    .map_err(|e| BiliLiveError::Api(format!(
+                        "投稿已成功（{bvid} av{aid}），加入 {dest} 未确认成功：{e}。请勿重新上传，请用 video studio join 单独重试"
+                    )))?;
+                user_success!("已加入 {dest}");
+            }
 
             if is_json() {
                 print_json(&json!({
@@ -2653,6 +2676,8 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
                     "bvid": bvid,
                     "aid": aid,
                     "title": effective_title,
+                    "season": destination,
+                    "ai_generated": ai_generated,
                     "tid": tid,
                     "tag": effective_tag,
                     "topic_id": effective_topic_id.unwrap_or(0),
@@ -2897,6 +2922,7 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
 
         VideoCommands::Edit(args) => {
             let crate::cli::args::VideoEditArgs {
+                ai_generated,
                 video,
                 title,
                 tid,
@@ -2913,7 +2939,8 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
                 no_reprint,
             } = *args;
             // 1. 前置校验：至少指定一个修改项，且本地字段格式合法（0 网络请求快速失败）
-            if title.is_none()
+            if !ai_generated
+                && title.is_none()
                 && tid.is_none()
                 && tag.is_none()
                 && topic.is_none()
@@ -2969,6 +2996,9 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
             }
 
             let mut changed_labels: Vec<&str> = Vec::new();
+            if ai_generated {
+                changed_labels.push("创作声明（含AI生成内容）");
+            }
             if validated_title.is_some() {
                 changed_labels.push("标题");
             }
@@ -3014,6 +3044,19 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
                 copyright,
             )?;
             let arc = &existing["archive"];
+            if ai_generated
+                && changed_labels.len() == 1
+                && arc["creation_statement"]["id"].as_i64() == Some(1)
+            {
+                if is_json() {
+                    print_json(
+                        &json!({"success": true, "bvid": arc["bvid"], "aid": meta.aid, "updated_fields": [], "unchanged": true}),
+                    )?;
+                } else {
+                    user_info!("已声明含AI生成内容，跳过编辑");
+                }
+                return Ok(());
+            }
             let existing_title = arc["title"].as_str().unwrap_or(&video).to_string();
             let bvid = arc["bvid"].as_str().unwrap_or(&video).to_string();
 
@@ -3111,6 +3154,7 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
             };
 
             let patch = crate::api::upload::ArchiveEditPatch {
+                ai_generated,
                 title: validated_title,
                 tid,
                 tag: validated_tag,
@@ -3235,6 +3279,34 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
         }
 
         VideoCommands::Studio(sub) => match sub {
+            VideoStudioCommands::Seasons => {
+                let sections = creator::sections(&crate::auth::ensure_login()?)?;
+                if is_json() {
+                    print_json(&sections)?;
+                } else {
+                    for section in sections {
+                        println!("{section}");
+                    }
+                }
+            }
+            VideoStudioCommands::Join {
+                video,
+                season,
+                section,
+                dry_run,
+            } => {
+                super::creator::join(&video, &season, section.as_deref(), dry_run)?;
+            }
+            VideoStudioCommands::Chapters {
+                video,
+                file,
+                from_desc: _,
+                part,
+                dry_run,
+                replace,
+            } => {
+                super::creator::chapters(&video, file.as_deref(), part, dry_run, replace)?;
+            }
             VideoStudioCommands::List {
                 status,
                 page,

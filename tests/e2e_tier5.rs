@@ -2344,6 +2344,19 @@ fn t5_biliup_upload_append_studio_live_record_danmaku_and_sub_replies() {
     assert!(server.requests().is_empty());
 
     // 2. Multi-P concurrent UPOS chunk upload + cover upload + archive submission
+    server.set_fault(
+        "/x2/creative/web/seasons",
+        FaultConfig::json(json!({
+            "code":0,"data":{"total":1,"seasons":[{
+                "season":{"id":42,"title":"示例合集","is_pay":0},
+                "sections":{"sections":[{"id":55,"title":"正片","seasonId":42}]}
+            }]}
+        })),
+    );
+    server.set_fault(
+        "/x2/creative/web/season/section/episodes/add",
+        FaultConfig::json(json!({"code":0,"data":{}})),
+    );
     let up_json = env
         .run_bt(&[
             "--json",
@@ -2354,6 +2367,11 @@ fn t5_biliup_upload_append_studio_live_record_danmaku_and_sub_replies() {
             p2.to_str().unwrap(),
             "-t",
             "多P并发投稿测试",
+            "--ai-generated",
+            "--season",
+            "示例合集",
+            "--section",
+            "正片",
             "--tid",
             "122",
             "--tag",
@@ -2417,6 +2435,17 @@ fn t5_biliup_upload_append_studio_live_record_danmaku_and_sub_replies() {
     assert_eq!(add_body["topic_id"], 1105274);
     assert_eq!(add_body["mission_id"], 4071918);
     assert_eq!(add_body["tag"], "影视神仙剪刀手,Rust,录播");
+
+    assert_eq!(add_body["creation_statement"], json!({"id":1}));
+    let episode = reqs
+        .iter()
+        .find(|r| r.path == "/x2/creative/web/season/section/episodes/add")
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&episode.body).unwrap();
+    assert_eq!(body["sectionId"], 55);
+    assert_eq!(body["episodes"][0]["aid"], 99887766);
+    assert_eq!(body["episodes"][0]["cid"], up_json["parts"][0]["cid"]);
+    assert_eq!(body["csrf"], add_body["csrf"]);
 
     // 3. Append new part to existing archive (biliup append parity; single archive/view fetch)
     server.reset_requests();
@@ -3598,4 +3627,80 @@ fn t5_c4_03_comment_post_image_upload_failure_aborts_reply_add() {
             .iter()
             .all(|r| r.path != "/x/v2/reply/add")
     );
+}
+
+#[test]
+fn t5_creator_chapter_write_guards_and_ai_edit() {
+    let server = MockBiliServer::start();
+    let env = TestEnv::new().with_server(&server).with_valid_cookies();
+    let video = "BV1uJ411r7hL";
+    env.run_bt(&["--json", "-y", "video", "edit", video, "--ai-generated"])
+        .assert_json_ok();
+    let requests = server.requests();
+    let edit = requests
+        .iter()
+        .find(|r| r.path == "/x/vu/web/edit")
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&edit.body).unwrap();
+    assert_eq!(body["creation_statement"], json!({"id":1}));
+    assert_eq!(body["videos"].as_array().unwrap().len(), 2);
+
+    let view = |state: i32| {
+        FaultConfig::json(json!({"code":0,"data":{
+            "archive":{"aid":42,"state":state,"desc":"说明\n00:00 开始\n00:30 结束"},
+            "videos":[{"cid":101,"duration":90},{"cid":102,"duration":60}]
+        }}))
+    };
+    server.reset_requests();
+    server.set_fault("/x/vupre/web/archive/view", view(-60));
+    let args = [
+        "--json",
+        "-y",
+        "video",
+        "studio",
+        "chapters",
+        video,
+        "--part",
+        "2",
+        "--from-desc",
+    ];
+    env.run_bt(&args).assert_json_err(Some("Input"));
+    assert_eq!(server.requests().len(), 1);
+    server.set_fault("/x/vupre/web/archive/view", view(0));
+    server.set_fault(
+        "/x/web/viewpoint/rule",
+        FaultConfig::json(json!({
+            "code":0,"data":{"chapters":{"limit":10,"first_min_duration":1,"stay":5}}
+        })),
+    );
+    server.set_fault(
+        "/x/web/allcards",
+        FaultConfig::json(json!({"code":0,"data":null})),
+    );
+    server.set_fault("/x/web/card/submit", FaultConfig::json(json!({"code":0})));
+    let mut preview = args.to_vec();
+    preview.push("--dry-run");
+    let plan = env.run_bt(&preview).assert_json_ok();
+    assert_eq!(plan["cards"][1]["to"], 60);
+    assert!(server.requests().iter().all(|r| r.method == "GET"));
+    env.run_bt(&args).assert_json_ok();
+    let requests = server.requests();
+    let submit = requests.iter().find(|r| r.method == "POST").unwrap();
+    assert_eq!(submit.path, "/x/web/card/submit");
+    assert_eq!(submit.form_param("type"), Some("2"));
+    assert_eq!(submit.form_param("cid"), Some("102"));
+    assert_eq!(submit.form_param("aid"), Some("42"));
+    assert_eq!(submit.form_param("csrf"), body["csrf"].as_str());
+    let cards: serde_json::Value =
+        serde_json::from_str(submit.form_param("cards").unwrap()).unwrap();
+    assert_eq!(cards, plan["cards"]);
+    server.reset_requests();
+    server.set_fault(
+        "/x/web/allcards",
+        FaultConfig::json(json!({"code":0,"data":{
+            "catalog":[{"type":2,"cards":[{"content":"已有章节","from":0,"to":60}]}]
+        }})),
+    );
+    env.run_bt(&args).assert_json_err(Some("Input"));
+    assert!(server.requests().iter().all(|r| r.method == "GET"));
 }
