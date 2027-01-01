@@ -2939,8 +2939,12 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
                 no_reprint,
             } = *args;
             // 1. 前置校验：至少指定一个修改项，且本地字段格式合法（0 网络请求快速失败）
-            if !ai_generated
-                && title.is_none()
+            if ai_generated {
+                return Err(BiliLiveError::Input(
+                    "B 站编辑模式下不可修改创作声明。未提交任何更改。请在新投稿时使用 video upload --ai-generated".into(),
+                ));
+            }
+            if title.is_none()
                 && tid.is_none()
                 && tag.is_none()
                 && topic.is_none()
@@ -2996,9 +3000,6 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
             }
 
             let mut changed_labels: Vec<&str> = Vec::new();
-            if ai_generated {
-                changed_labels.push("创作声明（含AI生成内容）");
-            }
             if validated_title.is_some() {
                 changed_labels.push("标题");
             }
@@ -3044,19 +3045,6 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
                 copyright,
             )?;
             let arc = &existing["archive"];
-            if ai_generated
-                && changed_labels.len() == 1
-                && arc["creation_statement"]["id"].as_i64() == Some(1)
-            {
-                if is_json() {
-                    print_json(
-                        &json!({"success": true, "bvid": arc["bvid"], "aid": meta.aid, "updated_fields": [], "unchanged": true}),
-                    )?;
-                } else {
-                    user_info!("已声明含AI生成内容，跳过编辑");
-                }
-                return Ok(());
-            }
             let existing_title = arc["title"].as_str().unwrap_or(&video).to_string();
             let bvid = arc["bvid"].as_str().unwrap_or(&video).to_string();
 
@@ -3154,7 +3142,6 @@ pub fn handle_video(cmd: VideoCommands) -> Result<()> {
             };
 
             let patch = crate::api::upload::ArchiveEditPatch {
-                ai_generated,
                 title: validated_title,
                 tid,
                 tag: validated_tag,

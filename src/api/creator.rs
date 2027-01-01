@@ -183,6 +183,9 @@ pub struct Chapter {
     pub from: i64,
     pub to: i64,
     pub content: String,
+    /// 创作中心返回的原始状态，仅用于核对，不随新章节提交。
+    #[serde(default, skip_serializing)]
+    pub state: Option<i64>,
 }
 
 #[derive(Deserialize, Debug)]

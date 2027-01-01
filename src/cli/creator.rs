@@ -107,6 +107,7 @@ fn parse_chapters(text: &str, desc: bool, duration: i64, rules: &Rules) -> Resul
             from,
             to: duration,
             content: title.into(),
+            state: None,
         });
     }
     if rules.limit == 0 {
@@ -218,7 +219,7 @@ pub fn chapters(
     };
     if is_json() {
         print_json(
-            &json!({"aid":aid,"cid":cid,"part":part,"title":title,"duration":duration,"state":state,"ready":ready,"existing":existing.len(),"unchanged":unchanged,"dry_run":dry_run,"cards":cards,"status":status}),
+            &json!({"aid":aid,"cid":cid,"part":part,"title":title,"duration":duration,"state":state,"ready":ready,"existing":existing.len(),"existing_states":existing.iter().map(|c|c.state).collect::<Vec<_>>(),"unchanged":unchanged,"dry_run":dry_run,"cards":cards,"status":status}),
         )?;
     } else {
         println!("{status} · {} 章", cards.len());

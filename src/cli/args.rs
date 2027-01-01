@@ -1213,8 +1213,8 @@ pub struct VideoUploadArgs {
 
 #[derive(clap::Args, Debug)]
 pub struct VideoEditArgs {
-    /// 创作声明选择「含AI生成内容」
-    #[arg(long)]
+    // 兼容旧调用，明确提示平台限制，避免提交无效编辑。
+    #[arg(long, hide = true)]
     pub ai_generated: bool,
 
     /// 目标已投递稿件的 BV号、AV号或视频 URL

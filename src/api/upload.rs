@@ -1272,7 +1272,6 @@ fn archive_aid(arc: &Value) -> Result<i64> {
 /// 稿件元数据增量编辑补丁（`None` 表示保留原稿件字段）
 #[derive(Debug, Clone, Default)]
 pub struct ArchiveEditPatch {
-    pub ai_generated: bool,
     pub title: Option<String>,
     pub tid: Option<u32>,
     pub tag: Option<String>,
@@ -1541,9 +1540,7 @@ fn build_edit_payload(
         "csrf": cookies.bili_jct,
     });
     // 编辑、追加和替换分 P 时保留原声明。创作中心只接收 id。
-    if patch.ai_generated {
-        payload["creation_statement"] = json!({"id": 1});
-    } else if let Some(id) = arc["creation_statement"]["id"].as_i64() {
+    if let Some(id) = arc["creation_statement"]["id"].as_i64() {
         payload["creation_statement"] = json!({"id": id});
     }
     if effective_topic_id > 0 || patch.topic_id.is_some() {
@@ -1882,12 +1879,6 @@ mod tests {
         assert_eq!(payload["human_type2"], 1001);
         assert_eq!(payload["csrf"], "csrf123");
         assert_eq!(payload["creation_statement"], json!({"id":3}));
-        let ai = ArchiveEditPatch {
-            ai_generated: true,
-            ..Default::default()
-        };
-        let updated = build_edit_payload(&cookies, &arc, 42, videos.clone(), &ai).unwrap();
-        assert_eq!(updated["creation_statement"], json!({"id":1}));
 
         // Explicit 0 clears topic_id & mission_id
         let clear_patch = ArchiveEditPatch {

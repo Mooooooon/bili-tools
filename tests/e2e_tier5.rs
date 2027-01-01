@@ -3635,15 +3635,8 @@ fn t5_creator_chapter_write_guards_and_ai_edit() {
     let env = TestEnv::new().with_server(&server).with_valid_cookies();
     let video = "BV1uJ411r7hL";
     env.run_bt(&["--json", "-y", "video", "edit", video, "--ai-generated"])
-        .assert_json_ok();
-    let requests = server.requests();
-    let edit = requests
-        .iter()
-        .find(|r| r.path == "/x/vu/web/edit")
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&edit.body).unwrap();
-    assert_eq!(body["creation_statement"], json!({"id":1}));
-    assert_eq!(body["videos"].as_array().unwrap().len(), 2);
+        .assert_json_err(Some("Input"));
+    assert!(server.requests().is_empty());
 
     let view = |state: i32| {
         FaultConfig::json(json!({"code":0,"data":{
@@ -3690,7 +3683,7 @@ fn t5_creator_chapter_write_guards_and_ai_edit() {
     assert_eq!(submit.form_param("type"), Some("2"));
     assert_eq!(submit.form_param("cid"), Some("102"));
     assert_eq!(submit.form_param("aid"), Some("42"));
-    assert_eq!(submit.form_param("csrf"), body["csrf"].as_str());
+    assert_eq!(submit.form_param("csrf"), Some("mock_bili_jct_csrf"));
     let cards: serde_json::Value =
         serde_json::from_str(submit.form_param("cards").unwrap()).unwrap();
     assert_eq!(cards, plan["cards"]);

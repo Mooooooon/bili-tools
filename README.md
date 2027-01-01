@@ -17,8 +17,7 @@ bit video studio seasons
 # 新投稿，在原参数上增加声明和目标合集
 bit video upload demo.mp4 --tid 17 --tag 游戏 --ai-generated --season "示例合集" --section "正片"
 
-# 已投稿的视频可单独补声明或加入合集
-bit video edit <BV号> --ai-generated
+# 已投稿的视频可单独加入合集
 bit video studio join <BV号> --season "示例合集" --section "正片" --dry-run
 
 # 进度条章节，从简介或 UTF-8 文本二选一
@@ -26,7 +25,7 @@ bit video studio chapters <BV号> --part 1 --from-desc --dry-run
 bit video studio chapters <BV号> --part 1 --file chapters.txt --dry-run
 ```
 
-- `--ai-generated` 选择「含AI生成内容」。编辑稿件可能触发复审。只补声明且已标注时跳过。其他元数据编辑、追加和替换分 P 会沿用后台返回的声明 ID。
+- `--ai-generated` 仅限新投稿时选择「含AI生成内容」。创作中心在编辑模式下不可更改声明，编辑接口即使返回成功也可能忽略该字段并触发复审。旧的编辑参数会在本地报错，不会发送请求。其他元数据编辑、追加和替换分 P 会沿用后台返回的声明 ID。
 - `--season` 和 `--section` 可用完整名称或 ID，必须唯一匹配。单分组可省略 `--section`。投稿前先解析分组，投稿成功后另行加入合集。第二步失败时保留已投稿件，使用 `studio join` 重试，避免重复上传。仅支持普通合集，不移动已加入其他合集的稿件。
 - 章节文本每行使用 `00:00 开场` 或 `01:02:03 下一幕`，从零开始，时间递增，标题最多 16 个 UTF-16 单元。简介模式忽略无行首时间点的说明行。默认 P1，末章到该分 P 结尾。按后台规则校验章节数量和时长。
 - `--dry-run` 只读查询创作中心，需要登录。去掉该参数才会请求提交，章节提交要求稿件已发布。相同章节跳过，替换不同章节还需 `--replace`。非交互写入需显式 `--yes`。上传、编辑不支持 `--dry-run`。
